@@ -23,6 +23,19 @@
   Reach the TOP floor = you win.  Sink to the BASEMENT = you fall out (game over).  16:00 = the building closes: score = your floor.
   Beside each lift: the last X floors it stopped at, as a little graph and in numbers.
   Laptop NumPad:  4 NDX lift   6 Dow lift   5 WAIT / STAY   2 GET OFF   0 or Enter = next day / pause   + / - speed
+
+  UP or DOWN (4 Dec 2026): at the first floor change you choose which way you play - UP (reach +TOP, out at FALL)
+  or DOWN (reach -TOP, out at +FALL). Fixed for that game. NumPad 8 = UP, NumPad 2 = DOWN.
+  Game length (Settings): 2 h, 3 h, 4 h or the full day. Shorter games use smaller floors (x square root of the time share)
+  so there are still plenty of floor changes.
+
+  LIVE mode (laptop only, 4 Dec 2026): start Run_LiftLive.bat in the Lift Game folder. It serves this page at
+  http://127.0.0.1:8765 and feeds it today's NASDAQ / Dow prices from LiveCollector.py's LiveTicks file.
+  The lifts never stop (the market doesn't wait). A lift's DOOR is open only while its price is within a small band
+  of the floor you stand on (+/- 0.1 floor by default, Settings): get in / off / switch at the real price of that
+  moment - no forward data. A fast market goes through the band quickly, so you only get a short moment.
+  Getting OFF: your cabin must be within the band of a building floor.
+  NumPad 0 / Enter in LIVE = end the game here (your floor is your score). 16:00 NY closes the building.
 -->
 <style>
 :root{--bg:#0b0f17;--panel:#151b27;--panel2:#1d2534;--line:#2c3648;--txt:#f4f7fb;--dim:#b9c3d3;--blue:#3fa0ff;--orange:#ff9b2f;--yellow:#ffe14d;--white:#fff}
@@ -47,7 +60,7 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
 .side .now{font-size:13px;color:var(--dim)}
 #bld{flex:1;position:relative;background:#0e131d;border:1px solid var(--line);border-radius:8px;min-width:0}
 #bld canvas{width:100%;height:100%;display:block}
-#msg{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);background:rgba(21,27,39,.94);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:15px;font-weight:700;max-width:94%;text-align:center;z-index:2}
+#msg{margin:0 6px 6px 6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:15px;font-weight:700;text-align:center;min-height:2.9em;display:flex;align-items:center;justify-content:center;line-height:1.25}
 #act{display:flex;gap:6px;padding:0 6px 8px 6px}
 #act button{flex:1;padding:14px 4px;font-size:17px;font-weight:800;border-radius:10px;border:2px solid var(--line);background:var(--panel2);color:var(--txt)}
 #act button .k{display:block;font-size:11px;font-weight:600;color:var(--dim)}
@@ -73,10 +86,11 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
   <span class="t">LIFT GAME</span>
   <span class="chip" id="cClock">--:--</span>
   <span class="chip">You: <b id="cFloor">0.0</b></span>
-  <span class="chip">TOP <b id="cTop">6</b> &nbsp;|&nbsp; FALL <b id="cBase">-4</b></span>
+  <span class="chip" id="cGoal">GOAL &plusmn;6</span>
   <span class="chip" id="cIn">on foot</span>
+  <span class="chip" id="cFeed" style="display:none;font-weight:800">LIVE</span>
   <span class="sp"></span>
-  <button id="btnHist">History</button><button id="btnSet">Settings</button><button id="btnHelp">?</button>
+  <button id="btnMode" style="display:none">LIVE</button><button id="btnHist">History</button><button id="btnSet">Settings</button><button id="btnHelp">?</button>
 </div>
 <div id="charts">
   <div class="chart"><canvas id="chN"></canvas><span class="lab blue">NASDAQ</span><span class="val" id="vN"></span></div>
@@ -84,9 +98,10 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
 </div>
 <div id="mid">
   <div class="side"><h3>NDX lift</h3><div class="now" id="nowN"></div><canvas id="spN"></canvas><div class="nums" id="numN"></div></div>
-  <div id="bld"><canvas id="cv"></canvas><div id="msg">Loading ...</div></div>
+  <div id="bld"><canvas id="cv"></canvas></div>
   <div class="side"><h3>Dow lift</h3><div class="now" id="nowD"></div><canvas id="spD"></canvas><div class="nums" id="numD"></div></div>
 </div>
+<div id="msg">Loading ...</div>
 <div id="act">
   <button id="bN">NDX lift<span class="k">NumPad 4</span></button>
   <button id="bW">WAIT<span class="k">NumPad 5</span></button>
@@ -98,8 +113,18 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
   <div id="endTxt"></div>
   <button id="btnNext">Next day (Enter / NumPad 0)</button>
 </div></div>
+<div class="ov" id="ovDir"><div class="box" style="text-align:center">
+  <h2>First floor change - which way do you play?</h2>
+  <div class="note" style="font-size:16px;color:#f4f7fb" id="dirTxt"></div>
+  <button id="btnUp" style="background:#1f5f9e;width:46%">UP &#9650;<br><span style="font-size:13px">NumPad 8</span></button>
+  <button id="btnDown" style="background:#9a560f;width:46%">DOWN &#9660;<br><span style="font-size:13px">NumPad 2</span></button>
+</div></div>
 <div class="ov" id="ovSet"><div class="box">
   <h2>Settings</h2>
+  <div class="row" id="rMode"><span>Mode</span><select id="sMode"><option value="replay">Replay (a past day)</option><option value="live">LIVE (today, laptop)</option></select></div>
+  <div class="row" id="rWin"><span>LIVE: door open within &plusmn;</span><select id="sBand"><option value="0.05">0.05 floor</option><option value="0.1">0.1 floor</option><option value="0.15">0.15 floor</option><option value="0.2">0.2 floor</option></select></div>
+  <div class="row"><span>Game length</span><select id="sLen"><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option><option value="390">Full day</option></select></div>
+  <div class="row"><span>Direction</span><select id="sDir"><option value="choose">UP or DOWN - choose at 1st floor change</option><option value="up">Always UP</option></select></div>
   <div class="row"><span>One floor =</span><select id="sFloor"><option>5</option><option>8</option><option>10</option><option>12</option><option>15</option><option>20</option></select><span>% of the avg daily range</span></div>
   <div class="row"><span>TOP floor (goal)</span><input id="sTop" type="number" min="2" max="30" value="6" style="width:70px"></div>
   <div class="row"><span>FALL at floor</span><input id="sBase" type="number" min="-30" max="-1" value="-4" style="width:70px"></div>
@@ -108,7 +133,7 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
   <div class="row"><span>Stops shown beside a lift</span><input id="sX" type="number" min="3" max="30" value="8" style="width:70px"></div>
   <div class="row"><span>Start</span><select id="sStart"><option value="open">09:30 (the open)</option><option value="rand">a random time 09:45-13:00</option></select></div>
   <div class="row"><span>Speed between stops</span><select id="sSpd"><option value="15">fast</option><option value="40">normal</option><option value="90">slow</option></select></div>
-  <div class="note">One floor in points is shown beside each lift (it follows that day's average range, so 2016 and 2026 play alike). Changes start with the next day.</div>
+  <div class="note">One floor in points is shown beside each lift (it follows that day's average range, so 2016 and 2026 play alike). Shorter games use smaller floors (x the square root of the time share: 2 h = 55%, 3 h = 68%, 4 h = 78% of the full-day floor), so there are still plenty of floor changes. Changes start with the next day.</div>
   <button id="btnSetOk">OK</button>
 </div></div>
 <div class="ov" id="ovHist"><div class="box">
@@ -126,8 +151,14 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
   &bull; in a lift: <b>STAY</b>, <b>GET OFF</b>, or switch to the other lift<br><br>
   In a cabin you go wherever that lift goes - up and down. Getting in costs a small door fee.
   Reach the TOP to win. Sink to the <b class="orange">FALL</b> floor and you are out. At 16:00 the building closes: your floor is your score.<br><br>
+  <b>UP or DOWN:</b> at the first floor change you choose which way you play (NumPad 8 up, 2 down). DOWN: reach floor -TOP, and you fall out at +FALL. Fixed for the game.<br><br>
+  <b>Game length</b> (Settings): 2, 3, 4 hours or the full day - shorter games have smaller floors.<br><br>
   Beside each lift: the last floors it stopped at (graph + numbers; blue = went up, orange = went down).<br><br>
-  NumPad: 4 NDX &nbsp; 6 Dow &nbsp; 5 wait / stay &nbsp; 2 get off &nbsp; 0 / Enter next day or pause &nbsp; + / - speed
+  NumPad: 4 NDX &nbsp; 6 Dow &nbsp; 5 wait / stay &nbsp; 2 get off &nbsp; 0 / Enter next day or pause &nbsp; + / - speed<br><br>
+  <b class="blue">LIVE</b> (laptop, start Run_LiftLive.bat): the lifts move with today's market and never stop. When a lift reaches a floor
+  A lift's <b class="yellow">door is open</b> only while its price is close to your floor (a small band, Settings) - the cabin says OPEN.
+  A fast market runs through the band quickly, so be ready. Getting off: your cabin must be close to a floor.
+  NumPad 0 / Enter ends a live game at your current floor.
   </div>
   <button id="btnHelpOk">Play</button>
 </div></div>
@@ -139,7 +170,10 @@ const BLUE = '#3fa0ff', ORANGE = '#ff9b2f', YELLOW = '#ffe14d', WHITE = '#ffffff
 const OPEN_MIN = 570;   // 09:30 in minutes
 function load(k, d) { try { const v = localStorage.getItem('lift_' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function save(k, v) { try { localStorage.setItem('lift_' + k, JSON.stringify(v)); } catch (e) {} }
-let S = Object.assign({floor: 10, top: 6, base: -4, stop: 1, fee: 0.1, x: 8, start: 'open', spd: 40}, load('settings', {}));
+let S = Object.assign({floor: 10, top: 6, base: -4, stop: 1, fee: 0.1, x: 8, start: 'open', spd: 40, mode: 'replay', band: 0.1, len: 390, dir: 'choose'}, load('settings', {}));
+const CAN_LIVE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);      // live prices only come from the laptop server
+if (CAN_LIVE && /[?&]live=1/.test(location.search)) S.mode = 'live';
+if (!CAN_LIVE) S.mode = 'replay';
 
 function decode(o) {
   const bin = atob(o.b); const buf = new ArrayBuffer(bin.length); const u8 = new Uint8Array(buf);
@@ -157,37 +191,46 @@ function pickDay() {
   const k = free[Math.floor(Math.random() * free.length)];
   used.push(k); save('used', used); return k;
 }
+function tlab(i) {                                   // the clock at point i: hh:mm in replay, hh:mm:ss in LIVE
+  if (G && G.live) { const s = G.d.T[i] || 0;
+    return String(Math.floor(s / 3600)).padStart(2, '0') + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+  return hhmm(i);
+}
 function hhmm(m) { const t = OPEN_MIN + m; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
 
 // ---------------------------------------------------------------- game state
 let G = null, timer = null;
 function newGame() {
+  stopLive(); showMode(); $('ovDir').style.display = 'none';
+  if (S.mode === 'live' && CAN_LIVE) { newLive(); return; }
   const k = pickDay(); const d = decode(DAYS[k]);
-  const i0 = S.start === 'rand' ? 15 + Math.floor(Math.random() * 196) : 0;
-  const fs = [d.avg[0] * S.floor / 100, d.avg[1] * S.floor / 100];
+  const len = Math.min(390, +S.len || 390), sc = Math.sqrt(len / 390);         // shorter game -> smaller floors
+  const i0 = S.start !== 'rand' ? 0 : len >= 390 ? 15 + Math.floor(Math.random() * 196) : 15 + Math.floor(Math.random() * (390 - len - 14));
+  const iEnd = len >= 390 ? 390 : i0 + len;
+  const fs = [d.avg[0] * S.floor / 100 * sc, d.avg[1] * S.floor / 100 * sc];
   G = {k, d, i0, i: i0, fs, top: S.top, base: S.base, stopN: S.stop, fee: +S.fee,
        ref: [0, 0], off: [0, 0], on: -1, P: 0, bP: 0, bL: 0, wait: false, over: false, paused: false,
        stops: [[{m: i0, f: 0}], [{m: i0, f: 0}]], stopBy: -1, rides: [], ride: null, nStops: 0, nIn: 0, path: [{m: i0, P: 0}],
-       best: 0, worst: 0};
-  $('cTop').textContent = G.top; $('cBase').textContent = G.base;
+       best: 0, worst: 0, iEnd, dir: S.dir === 'up' ? 1 : 0};
+  goalChip();
   ['ovEnd'].forEach(o => $(o).style.display = 'none');
   setMsg('The lifts are moving ...');
   run();
 }
 function L(e, i) { return (G.d.P[e][i] - G.d.P[e][G.i0]) / G.fs[e]; }
 
-function run() { stopTimer(); if (G.over) return; timer = setInterval(step, +S.spd); updateButtons(); }
+function run() { stopTimer(); if (G.over) return; if (G.live) { updateButtons(); return; } timer = setInterval(step, +S.spd); updateButtons(); }
 function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
 
 function step() {
   if (G.paused || G.wait || G.over) return;
-  if (G.i >= 390) { finish('close'); return; }
+  if (G.i >= G.iEnd) { finish('close'); return; }
   G.i++;
   if (G.on >= 0) G.P = G.bP + (L(G.on, G.i) - G.bL);
-  G.best = Math.max(G.best, G.P); G.worst = Math.min(G.worst, G.P);
+  G.best = Math.max(G.best, (G.dir || 1) * G.P); G.worst = Math.min(G.worst, (G.dir || 1) * G.P);
   G.path.push({m: G.i, P: G.P, on: G.on});
-  if (G.P >= G.top) { finish('top'); return; }
-  if (G.P <= G.base) { finish('fall'); return; }
+  if (G.dir && G.dir * G.P >= G.top) { finish('top'); return; }
+  if (G.dir && G.dir * G.P <= G.base) { finish('fall'); return; }
   let hit = -1;
   for (let e = 0; e < 2; e++) {
     const l = L(e, G.i); let moved = false;
@@ -198,6 +241,7 @@ function step() {
   if (hit >= 0) {
     G.wait = true; G.stopBy = hit; G.nStops++;
     stopTimer();
+    if (!G.dir) askDir();
     const nm = hit === 0 ? 'NDX' : 'Dow';
     const last = G.stops[hit], dir = last[last.length - 1].f > last[last.length - 2].f ? 'UP' : 'DOWN';
     setMsg(nm + ' lift stops at floor ' + G.ref[hit] + ' (' + dir + ')  -  ' + (G.on < 0 ? 'get in or wait?' : 'stay or get off?'),
@@ -207,6 +251,12 @@ function step() {
 }
 
 function enter(e) {
+  if (G.live) {                                       // LIVE: only through an open door, at the price of this moment
+    if (G.over || G.i < 0 || G.on === e || !(G.door && G.door.dIn[e])) return;
+    if (G.on >= 0) endRide();
+    G.on = e; G.bP = G.P - G.fee; G.bL = L(e, G.i); G.P = G.bP; G.nIn++; G.off[e] = G.P - G.bL;
+    G.ride = {e, m0: G.i, P0: G.P}; liveDoors(); draw(); updateButtons(); return;
+  }
   if (G.over || !G.wait) return;
   if (G.on === e) { cont(); return; }
   if (G.on >= 0) endRide();
@@ -215,30 +265,33 @@ function enter(e) {
   G.ride = {e, m0: G.i, P0: G.P};
   cont();
 }
-function getOff() { if (G.over || !G.wait || G.on < 0) return; endRide(); G.on = -1; cont(); }
+function getOff() {
+  if (G.live) { if (G.over || G.on < 0 || !(G.door && G.door.dOff)) return; endRide(); G.on = -1; liveDoors(); draw(); updateButtons(); return; }
+  if (G.over || !G.wait || G.on < 0) return; endRide(); G.on = -1; cont(); }
 function endRide() { if (G.ride) { G.ride.m1 = G.i; G.ride.P1 = G.P; G.rides.push(G.ride); G.ride = null; } }
-function cont() { if (G.over) return; G.wait = false; setMsg(G.on < 0 ? 'On foot - waiting for the next stop' : 'Riding the ' + (G.on ? 'Dow' : 'NDX') + ' lift', DIM); run(); }
+function cont(auto) { if (G.over) return; G.wait = false; setMsg((auto ? 'Window closed - ' : '') + (G.on < 0 ? 'On foot - waiting for the next stop' : 'Riding the ' + (G.on ? 'Dow' : 'NDX') + ' lift'), DIM); run(); }
 
 function finish(why) {
   G.over = true; stopTimer(); if (G.on >= 0) endRide();
   const dt = new Date(G.d.date + 'T12:00:00');
   const ds = dt.toLocaleDateString('en-GB', {weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric'});
-  const mins = G.i - G.i0;
-  const res = why === 'top' ? 'TOP REACHED' : why === 'fall' ? 'FELL OUT' : 'BUILDING CLOSED';
+  const mins = G.live ? Math.round((G.d.T[G.i] - G.d.T[G.i0]) / 60) : G.i - G.i0;
+  const res = why === 'top' ? 'TOP REACHED' : why === 'fall' ? 'FELL OUT' : why === 'stop' ? 'YOU STOPPED' : 'BUILDING CLOSED';
   const col = why === 'top' ? 'blue' : why === 'fall' ? 'orange' : 'yellow';
   const byE = [0, 0], tE = [0, 0];
   G.rides.forEach(r => { byE[r.e] += r.P1 - r.P0; tE[r.e] += r.m1 - r.m0; });
   const nmv = (e) => { const p = G.d.P[e]; return ((p[G.i] - p[G.i0]) / G.fs[e]).toFixed(1); };
   $('endTxt').innerHTML = '<div class="big ' + col + '">' + res + '</div>' +
-    '<p style="font-size:17px">The day was <b>' + ds + '</b> (from ' + hhmm(G.i0) + ' to ' + hhmm(G.i) + ', ' + mins + ' market minutes)</p>' +
-    '<table><tr><td>Your floor</td><td><b>' + G.P.toFixed(1) + '</b> (best ' + G.best.toFixed(1) + ', worst ' + G.worst.toFixed(1) + ')</td></tr>' +
+    '<p style="font-size:17px">' + (G.live ? 'LIVE' : 'The day was') + ' <b>' + ds + '</b> (from ' + tlab(G.i0) + ' to ' + tlab(G.i) + ', ' + mins + ' market minutes)</p>' +
+    '<table><tr><td>Direction</td><td><b class="' + (G.dir === -1 ? 'orange">DOWN &#9660;' : 'blue">UP &#9650;') + '</b></td></tr>' +
+    '<tr><td>Your score</td><td><b>' + ((G.dir || 1) * G.P).toFixed(1) + '</b> floors ' + (G.dir === -1 ? 'down' : 'up') + ' (best ' + G.best.toFixed(1) + ', worst ' + G.worst.toFixed(1) + ')</td></tr>' +
     '<tr><td>Stops / times you got in</td><td>' + G.nStops + ' / ' + G.nIn + '</td></tr>' +
     '<tr><td>NDX lift</td><td>you rode ' + tE[0] + ' min, ' + (byE[0] >= 0 ? '+' : '') + byE[0].toFixed(1) + ' floors &nbsp; (the lift itself: ' + nmv(0) + ')</td></tr>' +
     '<tr><td>Dow lift</td><td>you rode ' + tE[1] + ' min, ' + (byE[1] >= 0 ? '+' : '') + byE[1].toFixed(1) + ' floors &nbsp; (the lift itself: ' + nmv(1) + ')</td></tr>' +
     '<tr><td>One floor</td><td>NDX ' + G.fs[0].toFixed(1) + ' pt, Dow ' + G.fs[1].toFixed(1) + ' pt</td></tr></table>' +
-    '<p class="note">The charts now show the whole day; your rides are marked in yellow.</p>';
+    '<p class="note">' + (G.live ? 'Your rides are marked in yellow on the charts.' : 'The charts now show the whole game period; your rides are marked in yellow.') + '</p>';
   const h = load('hist', []);
-  h.unshift({played: new Date().toISOString().slice(0, 16).replace('T', ' '), day: G.d.date, res: res, floor: +G.P.toFixed(2),
+  h.unshift({played: new Date().toISOString().slice(0, 16).replace('T', ' '), day: G.d.date + (G.live ? ' LIVE' : ''), res: res, dir: G.dir === -1 ? 'DOWN' : 'UP', len: G.live ? 'live' : (G.iEnd - G.i0), floor: +((G.dir || 1) * G.P).toFixed(2),
              best: +G.best.toFixed(2), worst: +G.worst.toFixed(2), mins, stops: G.nStops, ins: G.nIn,
              ndx: +byE[0].toFixed(2), dow: +byE[1].toFixed(2), floorPct: S.floor, top: G.top, base: G.base});
   save('hist', h.slice(0, 500));
@@ -252,18 +305,18 @@ function fit(c) { const r = c.getBoundingClientRect(), dpr = window.devicePixelR
   const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); return [x, r.width, r.height]; }
 
 function draw(all) {
-  if (!G) return;
+  if (!G || G.i < 0) return;
   drawBuilding(); drawChart(0, all); drawChart(1, all); drawSide(0); drawSide(1);
-  $('cClock').textContent = hhmm(G.i) + ' NY';
+  $('cClock').textContent = tlab(G.i) + ' NY';
   $('cFloor').textContent = G.P.toFixed(1);
-  $('cFloor').style.color = G.P >= 0 ? BLUE : ORANGE;
-  $('cIn').textContent = G.on < 0 ? 'on foot' : 'in the ' + (G.on ? 'Dow' : 'NDX') + ' lift';
+  $('cFloor').style.color = (G.dir || 1) * G.P >= 0 ? BLUE : ORANGE;
+  $('cIn').textContent = G.on < 0 ? 'on foot' : 'in ' + (G.on ? 'Dow' : 'NDX');
 }
 
 function drawBuilding() {
   const [x, W, H] = fit($('cv'));
   x.clearRect(0, 0, W, H);
-  const fTop = G.top + 0.7, fBot = G.base - 0.7;
+  const fTop = (G.dir === -1 ? -G.base : G.top) + 0.7, fBot = (G.dir === 1 ? G.base : -G.top) - 0.7;
   const T0 = 30, B0 = 26;                                   // room for the lift names / levels above and below
   const y = f => T0 + (fTop - f) / (fTop - fBot) * (H - T0 - B0);
   const shafts = [W * 0.25, W * 0.75], sw = Math.min(W * 0.2, 120);
@@ -274,11 +327,12 @@ function drawBuilding() {
   x.font = '12px Segoe UI, Arial'; x.textBaseline = 'middle';
   for (let f = Math.ceil(fBot); f <= Math.floor(fTop); f++) {
     const yy = y(f);
-    x.strokeStyle = f === G.top ? YELLOW : f === G.base ? ORANGE : f === 0 ? '#8090a8' : '#26303f';
-    x.lineWidth = (f === G.top || f === G.base) ? 2.5 : 1;
+    const gl = G.dir ? f === G.dir * G.top : Math.abs(f) === G.top, fl = G.dir ? f === G.dir * G.base : false;
+    x.strokeStyle = gl ? YELLOW : fl ? ORANGE : f === 0 ? '#8090a8' : '#26303f';
+    x.lineWidth = (gl || fl) ? 2.5 : 1;
     x.beginPath(); x.moveTo(0, yy); x.lineTo(W, yy); x.stroke();
-    x.fillStyle = f === G.top ? YELLOW : f === G.base ? ORANGE : DIM;
-    x.fillText(f === G.top ? 'TOP ' + f : f === G.base ? 'FALL ' + f : (f > 0 ? '+' : '') + f, 4, yy - 8);
+    x.fillStyle = gl ? YELLOW : fl ? ORANGE : DIM;
+    x.fillText(gl ? (G.dir === 1 ? 'TOP ' : 'GOAL ') + (f > 0 ? '+' : '') + f : fl ? 'FALL ' + (f > 0 ? '+' : '') + f : (f > 0 ? '+' : '') + f, 4, yy - 8);
   }
   // cabins: one on every floor, moving with the lift
   const ch = Math.max(14, (H - T0 - B0) / (fTop - fBot) * 0.62);
@@ -291,6 +345,11 @@ function drawBuilding() {
       const yy = y(f);
       x.fillStyle = '#1f2838'; x.strokeStyle = col; x.lineWidth = 2;
       x.fillRect(shafts[e] - sw / 2 + 6, yy - ch, sw - 12, ch); x.strokeRect(shafts[e] - sw / 2 + 6, yy - ch, sw - 12, ch);
+    }
+    if (G.live && G.door && (e === G.on ? G.door.dOff : G.door.dIn[e])) {      // LIVE: the open door, level with you
+      const yy = y(off + Math.round(G.P - off));
+      x.strokeStyle = YELLOW; x.lineWidth = 4; x.strokeRect(shafts[e] - sw / 2 + 3, yy - ch - 3, sw - 6, ch + 6);
+      x.fillStyle = YELLOW; x.font = 'bold 13px Segoe UI, Arial'; x.textAlign = 'center'; x.fillText('OPEN', shafts[e], yy - ch / 2); x.textAlign = 'left';
     }
     x.fillStyle = WHITE; x.font = 'bold 13px Segoe UI, Arial'; x.textAlign = 'center';
     x.fillText(e ? 'DOW' : 'NDX', shafts[e] - 22, 12);
@@ -320,11 +379,11 @@ function drawPerson(x, cx, fy, h) {
 function drawChart(e, all) {
   const [x, W, H] = fit($(e ? 'chD' : 'chN'));
   x.clearRect(0, 0, W, H);
-  const p = G.d.P[e], i0 = G.i0, i1 = all ? 390 : G.i;
+  const p = G.d.P[e], i0 = G.i0, iEnd = G.live ? G.i : G.iEnd, i1 = all ? iEnd : G.i;
   let lo = Infinity, hi = -Infinity;
-  for (let i = i0; i <= (all ? 390 : G.i); i++) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); }
+  for (let i = i0; i <= i1; i++) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); }
   const fs = G.fs[e]; lo = Math.min(lo, p[i0] - 2 * fs); hi = Math.max(hi, p[i0] + 2 * fs);
-  const X = i => 6 + (i - i0) / Math.max(1, 390 - i0) * (W - 12), Y = v => 20 + (hi - v) / (hi - lo) * (H - 26);
+  const X = i => 6 + (i - i0) / Math.max(G.live ? 60 : 1, iEnd - i0) * (W - 12), Y = v => 20 + (hi - v) / (hi - lo) * (H - 26);
   for (let f = Math.ceil((lo - p[i0]) / fs); f <= Math.floor((hi - p[i0]) / fs); f++) {       // floor lines
     x.strokeStyle = f === 0 ? '#5a6780' : '#202a3a'; x.lineWidth = 1;
     x.beginPath(); x.moveTo(0, Y(p[i0] + f * fs)); x.lineTo(W, Y(p[i0] + f * fs)); x.stroke();
@@ -342,7 +401,7 @@ function drawChart(e, all) {
 
 function drawSide(e) {
   const st = G.stops[e], n = Math.max(3, +S.x), last = st.slice(-n);
-  $(e ? 'nowD' : 'nowN').innerHTML = '1 floor = ' + G.fs[e].toFixed(1) + ' pt<br>at floor <b>' + G.ref[e] + '</b>';
+  $(e ? 'nowD' : 'nowN').innerHTML = '1 floor = ' + G.fs[e].toFixed(1) + ' pt<br>at floor <b>' + G.ref[e] + '</b>' + (G.live ? '<br>door &plusmn; ' + (G.fs[e] * S.band).toFixed(1) + ' pt' : '');
   const [x, W, H] = fit($(e ? 'spD' : 'spN'));
   x.clearRect(0, 0, W, H);
   if (last.length >= 2) {
@@ -358,11 +417,29 @@ function drawSide(e) {
   for (let k = st.length - 1; k >= Math.max(0, st.length - n); k--) {
     const s = st[k], prev = k > 0 ? st[k - 1].f : s.f;
     const c = s.f > prev ? 'blue' : s.f < prev ? 'orange' : '';
-    rows.push('<div class="' + c + '">' + hhmm(s.m) + ' ' + (s.f > prev ? '&#9650;' : s.f < prev ? '&#9660;' : '&middot;') + ' ' + (s.f > 0 ? '+' : '') + s.f + '</div>');
+    rows.push('<div class="' + c + '">' + tlab(s.m) + ' ' + (s.f > prev ? '&#9650;' : s.f < prev ? '&#9660;' : '&middot;') + ' ' + (s.f > 0 ? '+' : '') + s.f + '</div>');
   }
   $(e ? 'numD' : 'numN').innerHTML = rows.join('');
 }
 
+function goalChip() {
+  if (!G) return;
+  $('cGoal').innerHTML = !G.dir ? 'GOAL <b>&plusmn;' + G.top + '</b>' :
+    G.dir === 1 ? '<span class="blue">UP &#9650;</span> <b>+' + G.top + '</b> | out <b>' + G.base + '</b>' :
+                  '<span class="orange">DOWN &#9660;</span> <b>-' + G.top + '</b> | out <b>+' + (-G.base) + '</b>';
+}
+function askDir() {
+  $('dirTxt').innerHTML = '<span class="blue"><b>UP &#9650;</b></span>: reach floor <b>+' + G.top + '</b>, you fall out at <b>' + G.base + '</b><br>' +
+    '<span class="orange"><b>DOWN &#9660;</b></span>: reach floor <b>-' + G.top + '</b>, you fall out at <b>+' + (-G.base) + '</b><br><br>Fixed for the rest of this game.';
+  $('ovDir').style.display = 'flex';
+}
+function setDir(d) {
+  if (!G || G.dir) return;
+  G.dir = d; $('ovDir').style.display = 'none';
+  G.best = Math.max(0, d * G.P); G.worst = Math.min(0, d * G.P);
+  goalChip(); draw(); updateButtons();
+}
+$('btnUp').onclick = () => setDir(1); $('btnDown').onclick = () => setDir(-1);
 function setMsg(t, c) { $('msg').textContent = t; $('msg').style.color = c || WHITE; }
 function updateButtons() {
   const w = G && G.wait && !G.over;
@@ -371,6 +448,11 @@ function updateButtons() {
   $('bW').firstChild.textContent = G && G.on >= 0 ? 'STAY' : 'WAIT';
   $('bN').firstChild.textContent = G && G.on === 0 ? 'NDX (stay)' : G && G.on === 1 ? 'Switch to NDX' : 'NDX lift';
   $('bD').firstChild.textContent = G && G.on === 1 ? 'Dow (stay)' : G && G.on === 0 ? 'Switch to Dow' : 'Dow lift';
+  if (G && G.live) {                                  // LIVE: a button works only while that door is open
+    const dd = G.door || {dIn: [false, false], dOff: false}, ok = !G.over && G.i >= 0;
+    $('bN').disabled = !(ok && dd.dIn[0]); $('bD').disabled = !(ok && dd.dIn[1]); $('bOff').disabled = !(ok && dd.dOff); $('bW').disabled = true;
+    if (G.on === 0) $('bN').firstChild.textContent = 'In NDX'; if (G.on === 1) $('bD').firstChild.textContent = 'In Dow';
+  }
 }
 
 // ---------------------------------------------------------------- controls
@@ -379,6 +461,12 @@ $('bW').onclick = () => { if (G.wait) cont(); }; $('bOff').onclick = getOff;
 $('btnNext').onclick = newGame;
 function anyOpen() { return ['ovSet', 'ovHist', 'ovHelp'].some(o => $(o).style.display === 'flex'); }
 document.addEventListener('keydown', ev => {
+  if ($('ovDir').style.display === 'flex') {                       // choosing UP / DOWN
+    const c = ev.code;
+    if (c === 'Numpad8' || c === 'Digit8' || c === 'ArrowUp') setDir(1);
+    else if (c === 'Numpad2' || c === 'Digit2' || c === 'ArrowDown') setDir(-1);
+    ev.preventDefault(); return;
+  }
   if (anyOpen()) { if (ev.key === 'Enter' || ev.code === 'Escape') { ['ovSet', 'ovHist', 'ovHelp'].forEach(o => $(o).style.display = 'none'); applySet(); } return; }
   const k = ev.code;
   if (G && G.over) { if (k === 'Numpad0' || k === 'NumpadEnter' || k === 'Enter' || k === 'Digit0') newGame(); return; }
@@ -386,6 +474,7 @@ document.addEventListener('keydown', ev => {
   else if (k === 'Numpad6' || k === 'Digit6') enter(1);
   else if (k === 'Numpad5' || k === 'Digit5') { if (G.wait) cont(); }
   else if (k === 'Numpad2' || k === 'Digit2') getOff();
+  else if ((k === 'Numpad0' || k === 'Digit0' || k === 'NumpadEnter' || k === 'Enter') && G.live) { if (G.i >= 0) finish('stop'); }
   else if (k === 'Numpad0' || k === 'Digit0' || k === 'NumpadEnter' || k === 'Enter') { if (!G.wait) { G.paused = !G.paused; setMsg(G.paused ? 'PAUSED (0 = go on)' : 'Moving ...', G.paused ? YELLOW : DIM); } }
   else if (k === 'NumpadAdd') { S.spd = Math.max(5, Math.round(S.spd / 1.6)); save('settings', S); if (timer) run(); }
   else if (k === 'NumpadSubtract') { S.spd = Math.min(300, Math.round(S.spd * 1.6)); save('settings', S); if (timer) run(); }
@@ -394,13 +483,19 @@ document.addEventListener('keydown', ev => {
 });
 function openSet() {
   $('sFloor').value = String(S.floor); $('sTop').value = S.top; $('sBase').value = S.base; $('sStop').value = String(S.stop);
+  $('sLen').value = String(S.len); $('sDir').value = S.dir;
+  $('sMode').value = S.mode; $('sBand').value = String(S.band); $('rMode').style.display = $('rWin').style.display = CAN_LIVE ? '' : 'none';
   $('sFee').value = String(S.fee); $('sX').value = S.x; $('sStart').value = S.start; $('sSpd').value = String([15, 40, 90].includes(+S.spd) ? S.spd : 40);
   $('ovSet').style.display = 'flex'; if (G && !G.over) G.paused = true;
 }
 function applySet() {
   S.floor = +$('sFloor').value; S.top = Math.max(2, +$('sTop').value || 6); S.base = Math.min(-1, +$('sBase').value || -4);
   S.stop = +$('sStop').value; S.fee = +$('sFee').value; S.x = Math.max(3, +$('sX').value || 8); S.start = $('sStart').value; S.spd = +$('sSpd').value;
-  save('settings', S); if (G && !G.over) { G.paused = false; if (timer) run(); } draw();
+  S.band = +$('sBand').value || 0.1; S.len = +$('sLen').value || 390; S.dir = $('sDir').value;
+  const oldMode = S.mode; if (CAN_LIVE) S.mode = $('sMode').value;
+  save('settings', S);
+  if (S.mode !== oldMode) { newGame(); return; }
+  if (G && !G.over) { G.paused = false; if (timer) run(); } draw();
 }
 $('btnSet').onclick = openSet; $('btnSetOk').onclick = () => { $('ovSet').style.display = 'none'; applySet(); };
 $('btnHelp').onclick = () => { $('ovHelp').style.display = 'flex'; if (G && !G.over) G.paused = true; };
@@ -410,9 +505,9 @@ $('btnHist').onclick = () => {
   let wins = h.filter(r => r.res === 'TOP REACHED').length, falls = h.filter(r => r.res === 'FELL OUT').length;
   const avg = h.length ? h.reduce((a, r) => a + r.floor, 0) / h.length : 0;
   $('histTxt').innerHTML = '<p>' + h.length + ' games: <span class="blue">' + wins + ' top</span>, <span class="orange">' + falls + ' fell</span>, ' +
-    (h.length - wins - falls) + ' closed. Average floor ' + avg.toFixed(2) + '</p><table><tr><th>Played</th><th>Day</th><th>Result</th><th>Floor</th><th>Min</th><th>NDX</th><th>Dow</th></tr>' +
+    (h.length - wins - falls) + ' closed. Average score ' + avg.toFixed(2) + '</p><table><tr><th>Played</th><th>Day</th><th>Result</th><th>Dir</th><th>Score</th><th>Min</th><th>NDX</th><th>Dow</th></tr>' +
     h.slice(0, 100).map(r => '<tr><td>' + r.played.slice(5) + '</td><td>' + r.day + '</td><td class="' + (r.res === 'TOP REACHED' ? 'blue' : r.res === 'FELL OUT' ? 'orange' : '') + '">' +
-      r.res + '</td><td>' + r.floor.toFixed(1) + '</td><td>' + r.mins + '</td><td>' + r.ndx.toFixed(1) + '</td><td>' + r.dow.toFixed(1) + '</td></tr>').join('') + '</table>';
+      r.res + '</td><td>' + (r.dir || 'UP') + '</td><td>' + r.floor.toFixed(1) + '</td><td>' + r.mins + '</td><td>' + r.ndx.toFixed(1) + '</td><td>' + r.dow.toFixed(1) + '</td></tr>').join('') + '</table>';
   $('ovHist').style.display = 'flex'; if (G && !G.over) G.paused = true;
 };
 $('btnHistOk').onclick = () => { $('ovHist').style.display = 'none'; if (G && !G.over) G.paused = false; };
@@ -423,6 +518,109 @@ $('btnCsv').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
   a.download = 'LiftGame_history_' + new Date().toISOString().slice(0, 10) + '.csv'; a.click();
 };
+// ---------------------------------------------------------------- LIVE mode: today's prices from LiftLive.py (Run_LiftLive.bat)
+let liveT = null, lastPoll = 0;
+const poll = {file: '', pos: -1, busy: false, lastNew: 0, fails: 0, quiet: false};
+function stopLive() { if (liveT) { clearInterval(liveT); liveT = null; } }
+function showMode() {
+  const live = S.mode === 'live' && CAN_LIVE;
+  $('btnMode').style.display = CAN_LIVE ? '' : 'none';
+  $('btnMode').textContent = live ? 'Replay' : 'LIVE';
+  $('cFeed').style.display = live ? '' : 'none';
+}
+$('btnMode').onclick = () => { S.mode = S.mode === 'live' ? 'replay' : 'live'; save('settings', S); newGame(); };
+
+function newLive() {
+  stopTimer();
+  const last = DAYS.reduce((a, o) => o.d > a.d ? o : a, DAYS[0]);      // floor size from the newest built-in day's 10-day average range
+  G = {live: true, k: -1, d: {date: '', P: [[], []], T: [], avg: [last.aN, last.aD]}, i0: -1, i: -1,
+       fs: [last.aN * S.floor / 100 * Math.sqrt(Math.min(390, +S.len || 390) / 390), last.aD * S.floor / 100 * Math.sqrt(Math.min(390, +S.len || 390) / 390)], top: S.top, base: S.base, stopN: S.stop, fee: +S.fee,
+       ref: [0, 0], off: [0, 0], on: -1, P: 0, bP: 0, bL: 0, wait: false, over: false, paused: false,
+       stops: [[], []], stopBy: -1, rides: [], ride: null, nStops: 0, nIn: 0, path: [], best: 0, worst: 0,
+       door: null, closeAt: Infinity, dir: S.dir === 'up' ? 1 : 0};
+  goalChip(); $('ovEnd').style.display = 'none';
+  poll.file = ''; poll.pos = -1; poll.busy = false; poll.lastNew = Date.now(); poll.fails = 0; poll.quiet = false;
+  setMsg('LIVE - waiting for the first price ...', YELLOW); updateButtons();
+  liveT = setInterval(liveTick, 100);
+}
+
+function liveTick() {
+  if (!G || !G.live) return;
+  const now = Date.now();
+  if (!G.over && !poll.busy && now - lastPoll >= 500) { lastPoll = now; fetchLive(); }
+  const q = (now - poll.lastNew) / 1000, bad = poll.fails >= 3;
+  $('cFeed').textContent = bad ? 'NO SERVER' : q > 20 ? 'FEED PAUSED ' + Math.round(q) + ' s' : 'LIVE';
+  $('cFeed').style.color = bad || q > 20 ? ORANGE : BLUE;
+  if (!G.over && !G.wait && G.i >= 0 && q > 20 && !bad) {
+    poll.quiet = true; setMsg('FEED PAUSED - no price change for ' + Math.round(q) + ' s (PRT / LiveCollector running?)', ORANGE);
+  }
+}
+
+async function fetchLive() {
+  poll.busy = true;
+  try {
+    const url = poll.pos < 0 ? 'live?start=1' : 'live?file=' + encodeURIComponent(poll.file) + '&pos=' + poll.pos;
+    const r = await fetch(url, {cache: 'no-store'});
+    const j = await r.json();
+    poll.fails = 0;
+    if (!G.live || G.over) return;
+    if (!j.ok) { setMsg('LIVE - ' + j.msg, ORANGE); return; }
+    poll.file = j.file; poll.pos = j.pos;
+    if (!G.d.date) G.d.date = j.date;
+    if (j.rows.length) { const z = j.rows[j.rows.length - 1]; addLivePoint(z[0], z[1], z[2]); }
+  } catch (e) {
+    poll.fails++;
+    if (poll.fails === 3 && G.live) setMsg('No live server - start Run_LiftLive.bat in the Lift Game folder (it opens this page)', ORANGE);
+  } finally { poll.busy = false; }
+}
+
+function nearDist(x) { return Math.abs(x - Math.round(x)); }
+function liveDoors() {                               // LIVE: which doors are open at this price (within +/- band of your floor)
+  const b = +S.band, dIn = [false, false];
+  for (let e = 0; e < 2; e++) if (e !== G.on) dIn[e] = nearDist(G.P - G.off[e] - L(e, G.i)) <= b + 1e-9;
+  const dOff = G.on >= 0 && nearDist(G.P) <= b + 1e-9;
+  G.door = {dIn, dOff};
+  const nm = ['NDX', 'Dow'], open = [0, 1].filter(e => dIn[e]).map(e => nm[e]);
+  if (G.on < 0) {
+    if (open.length) setMsg('DOOR OPEN: ' + open.join(' + ') + ' lift  -  get in now (' + open.map(o => o === 'NDX' ? '4' : '6').join(' / ') + ')', YELLOW);
+    else setMsg('On foot at ' + G.P.toFixed(2) + '  -  waiting for a cabin to come level with you', DIM);
+  } else {
+    const t = [];
+    if (dOff) t.push('at floor ' + Math.round(G.P) + ': GET OFF possible (2)');
+    if (open.length) t.push('SWITCH to ' + open[0] + ' possible (' + (open[0] === 'NDX' ? '4' : '6') + ')');
+    setMsg(t.length ? t.join('   |   ') : 'Riding the ' + nm[G.on] + ' lift  -  between floors', t.length ? YELLOW : DIM);
+  }
+}
+function addLivePoint(t, n, d) {
+  if (G.over) return;
+  const D = G.d, k = D.T.length;
+  if (k && n === D.P[0][k - 1] && d === D.P[1][k - 1]) return;       // nothing new
+  D.P[0].push(n); D.P[1].push(d); D.T.push(t);
+  poll.lastNew = Date.now();
+  poll.quiet = false;
+  if (G.i < 0) {                                                    // the first price: the game starts here, on floor 0
+    G.i0 = G.i = k;
+    G.closeAt = Math.min((t >= 34200 && t < 57600) ? 57600 : Infinity, (+S.len || 390) >= 390 ? Infinity : t + S.len * 60);   // 16:00 NY or the game length
+    G.stops = [[{m: k, f: 0}], [{m: k, f: 0}]]; G.path = [{m: k, P: 0}];
+    liveDoors(); draw(); updateButtons(); return;
+  }
+  G.i = k;
+  if (t >= G.closeAt) { finish('close'); return; }
+  if (G.on >= 0) G.P = G.bP + (L(G.on, G.i) - G.bL);
+  G.best = Math.max(G.best, (G.dir || 1) * G.P); G.worst = Math.min(G.worst, (G.dir || 1) * G.P);
+  G.path.push({m: G.i, P: G.P, on: G.on});
+  if (G.dir && G.dir * G.P >= G.top) { finish('top'); return; }
+  if (G.dir && G.dir * G.P <= G.base) { finish('fall'); return; }
+  let movedAny = false;
+  for (let e = 0; e < 2; e++) {                      // floor history beside each lift (the lifts don't stop in LIVE)
+    const l = L(e, G.i);
+    while (l >= G.ref[e] + 1) { G.ref[e] += 1; G.stops[e].push({m: G.i, f: G.ref[e]}); movedAny = true; }
+    while (l <= G.ref[e] - 1) { G.ref[e] -= 1; G.stops[e].push({m: G.i, f: G.ref[e]}); movedAny = true; }
+  }
+  if (movedAny && !G.dir && $('ovDir').style.display !== 'flex') askDir();
+  liveDoors();
+  draw(); updateButtons();
+}
 window.addEventListener('resize', () => draw(G && G.over));
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 newGame();
