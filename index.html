@@ -79,6 +79,13 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
 .big{font-size:28px;font-weight:800}
 .blue{color:var(--blue)}.orange{color:var(--orange)}.yellow{color:var(--yellow)}
 @media (max-width:700px){#msg{font-size:13px;padding:4px 8px}.side{width:96px;padding:4px}.side canvas{height:60px}.side .nums{font-size:11px}#charts .chart{height:80px}#top .chip{font-size:12px}}
+#ovDir{display:none;flex-direction:column;gap:6px;padding:0 6px 8px 6px}
+#ovDir .dq{text-align:center;font-size:16px;font-weight:800;color:var(--white)}
+#ovDir .dn{font-size:13px;font-weight:600;color:var(--dim)}
+#ovDir .dr{display:flex;gap:6px}
+#ovDir button{flex:1;padding:10px 4px;font-size:19px;border-radius:10px;border:2px solid var(--white);color:#fff}
+#ovDir button .k{display:block;font-size:13px;font-weight:600;color:#fff}
+#btnUp{background:#1f5f9e}#btnDown{background:#9a560f}
 </style>
 </head>
 <body>
@@ -108,16 +115,17 @@ body{touch-action:manipulation;user-select:none;display:flex;flex-direction:colu
   <button id="bOff">GET OFF<span class="k">NumPad 2</span></button>
   <button id="bD">Dow lift<span class="k">NumPad 6</span></button>
 </div>
+<div id="ovDir">                                   <!-- UP/DOWN choice: a bar in place of the action buttons, nothing covered -->
+  <div class="dq">First floor change - which way do you play? <span class="dn">(fixed for this game)</span></div>
+  <div class="dr">
+    <button id="btnUp"><b>UP &#9650;</b><span class="k" id="dirUpTxt"></span><span class="k">NumPad 8</span></button>
+    <button id="btnDown"><b>DOWN &#9660;</b><span class="k" id="dirDnTxt"></span><span class="k">NumPad 2</span></button>
+  </div>
+</div>
 
 <div class="ov" id="ovEnd"><div class="box">
   <div id="endTxt"></div>
   <button id="btnNext">Next day (Enter / NumPad 0)</button>
-</div></div>
-<div class="ov" id="ovDir"><div class="box" style="text-align:center">
-  <h2>First floor change - which way do you play?</h2>
-  <div class="note" style="font-size:16px;color:#f4f7fb" id="dirTxt"></div>
-  <button id="btnUp" style="background:#1f5f9e;width:46%">UP &#9650;<br><span style="font-size:13px">NumPad 8</span></button>
-  <button id="btnDown" style="background:#9a560f;width:46%">DOWN &#9660;<br><span style="font-size:13px">NumPad 2</span></button>
 </div></div>
 <div class="ov" id="ovSet"><div class="box">
   <h2>Settings</h2>
@@ -201,7 +209,7 @@ function hhmm(m) { const t = OPEN_MIN + m; return String(Math.floor(t / 60)).pad
 // ---------------------------------------------------------------- game state
 let G = null, timer = null;
 function newGame() {
-  stopLive(); showMode(); $('ovDir').style.display = 'none';
+  stopLive(); showMode(); $('ovDir').style.display = 'none'; $('act').style.display = 'flex';
   if (S.mode === 'live' && CAN_LIVE) { newLive(); return; }
   const k = pickDay(); const d = decode(DAYS[k]);
   const len = Math.min(390, +S.len || 390), sc = Math.sqrt(len / 390);         // shorter game -> smaller floors
@@ -429,13 +437,14 @@ function goalChip() {
                   '<span class="orange">DOWN &#9660;</span> <b>-' + G.top + '</b> | out <b>+' + (-G.base) + '</b>';
 }
 function askDir() {
-  $('dirTxt').innerHTML = '<span class="blue"><b>UP &#9650;</b></span>: reach floor <b>+' + G.top + '</b>, you fall out at <b>' + G.base + '</b><br>' +
-    '<span class="orange"><b>DOWN &#9660;</b></span>: reach floor <b>-' + G.top + '</b>, you fall out at <b>+' + (-G.base) + '</b><br><br>Fixed for the rest of this game.';
-  $('ovDir').style.display = 'flex';
+  $('dirUpTxt').textContent = 'goal +' + G.top + ', out at ' + G.base;
+  $('dirDnTxt').textContent = 'goal -' + G.top + ', out at +' + (-G.base);
+  $('act').style.display = 'none'; $('ovDir').style.display = 'flex';
+  draw();                                              // building gets a little shorter - redraw it
 }
 function setDir(d) {
   if (!G || G.dir) return;
-  G.dir = d; $('ovDir').style.display = 'none';
+  G.dir = d; $('ovDir').style.display = 'none'; $('act').style.display = 'flex';
   G.best = Math.max(0, d * G.P); G.worst = Math.min(0, d * G.P);
   goalChip(); draw(); updateButtons();
 }
